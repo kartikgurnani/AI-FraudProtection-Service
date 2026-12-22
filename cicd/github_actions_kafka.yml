@@ -13,4 +13,6 @@ jobs:
       run: pip install kafka-python
 
     - name: Send Build Event
-      run: python kafka/build_metadata_producer.py
+      # Directory name is capitalized (Kafka/) on case-sensitive Linux runners
+      run: python Kafka/build_metadata_producer.py
+
