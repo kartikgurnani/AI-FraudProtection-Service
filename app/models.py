@@ -2,39 +2,83 @@
 models.py
 
 Unified model loader for AI-FraudProtection-Service.
-Loads all ML models into memory once and exposes them globally.
+Loads available ML models lazily into memory once and exposes them via a helper.
 """
 
-import joblib
+import logging
+import os
 from pathlib import Path
+from typing import Dict, Optional
+
+import joblib
+
+logger = logging.getLogger(__name__)
+
+# Mapping of FraudModels attribute names to artifact filenames under model_dir
+MODEL_FILES: Dict[str, str] = {
+    "pca": "pca_model.pkl",
+    "isolation_forest": "isolation_forest_model.pkl",
+    "one_class_svm": "one_class_svm_model.pkl",
+    "local_outlier_factor": "local_outlier_factor_model.pkl",
+    "elliptic_envelope": "elliptic_envelope_model.pkl",
+    "som": "som_model.pkl",
+    "tsne": "tsne_model.pkl",
+}
 
 
 class FraudModels:
-    """Singleton-style model loader."""
+    """Singleton-style lazy model loader that tolerates missing artifacts."""
 
-    _instance = None
+    _instance: Optional["FraudModels"] = None
 
-    def __new__(cls, model_dir: str = "models"):
+    def __new__(cls, model_dir: Optional[str] = None):
         if cls._instance is None:
-            cls._instance = super(FraudModels, cls).__new__(cls)
-            cls._instance._load_models(model_dir)
+            resolved_dir = model_dir or os.getenv("MODEL_DIR", "models")
+            instance = super(FraudModels, cls).__new__(cls)
+            instance._load_models(resolved_dir)
+            cls._instance = instance
         return cls._instance
 
-    def _load_models(self, model_dir: str):
-        model_dir = Path(model_dir)
+    def _load_models(self, model_dir: str) -> None:
+        """Load each configured model file if present; warn and set None otherwise."""
+        base_path = Path(model_dir)
+        self.model_dir = base_path
+        self.missing_models = []
 
-        print("Loading fraud detection models...")
+        logger.info("Loading fraud detection models from %s...", base_path)
 
-        self.pca = joblib.load(model_dir / "pca_model.pkl")
-        self.isolation_forest = joblib.load(model_dir / "isolation_forest_model.pkl")
-        self.one_class_svm = joblib.load(model_dir / "one_class_svm_model.pkl")
-        self.local_outlier_factor = joblib.load(model_dir / "local_outlier_factor_model.pkl")
-        self.elliptic_envelope = joblib.load(model_dir / "elliptic_envelope_model.pkl")
-        self.som = joblib.load(model_dir / "som_model.pkl")
-        self.tsne = joblib.load(model_dir / "tsne_model.pkl")
+        for attr_name, filename in MODEL_FILES.items():
+            artifact_path = base_path / filename
+            if not artifact_path.is_file():
+                # Avoid crashing startup when an optional/untrained artifact is absent
+                logger.warning("Model artifact not found: %s", artifact_path)
+                setattr(self, attr_name, None)
+                self.missing_models.append(filename)
+                continue
 
-        print("All models loaded successfully.")
+            try:
+                setattr(self, attr_name, joblib.load(artifact_path))
+            except Exception as exc:
+                logger.error("Failed to load %s: %s", artifact_path, exc)
+                setattr(self, attr_name, None)
+                self.missing_models.append(filename)
+
+        loaded_count = len(MODEL_FILES) - len(self.missing_models)
+        logger.info(
+            "Loaded %d/%d models (%d missing/unavailable).",
+            loaded_count,
+            len(MODEL_FILES),
+            len(self.missing_models),
+        )
 
 
-# global instance (recommended for APIs)
-fraud_models = FraudModels()
+_fraud_models: Optional[FraudModels] = None
+
+
+def get_fraud_models(model_dir: Optional[str] = None) -> FraudModels:
+    """Return the singleton FraudModels instance, loading models on first call."""
+    global _fraud_models
+    if _fraud_models is None:
+        _fraud_models = FraudModels(model_dir=model_dir)
+    return _fraud_models
+
