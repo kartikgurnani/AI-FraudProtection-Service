@@ -1,365 +1,166 @@
-# from fastapi import FastAPI, UploadFile, File, HTTPException
-# from fastapi.middleware.cors import CORSMiddleware
-# import numpy as np
-# import pandas as pd
-# import joblib
-# import io
-# from model.model import load_trained_model
-# from model.LogisticRegression import load_trained_model_Log
-# # from model.Tensorflow import load_trained_deep_model
-# from model.test1 import load_trained_models
-# from preprocess import preprocess_data
+"""FastAPI backend for AI-FraudProtection-Service.
 
-# # Load both trained models
-# rf_model = load_trained_model()  # Random Forest model
-# lr_model = load_trained_model_Log()  # Logistic Regression model
-# dp_model = load_trained_models()
-# scaler = joblib.load("scaler.pkl")
+Provides fraud query classification (via Gemini), batch CSV/Excel prediction
+endpoints, model evaluation, and Logistic Regression retraining.
+"""
 
-# app = FastAPI()
+import io
+import logging
+import os
+import re
+import tempfile
+from pathlib import Path
 
-# # Enable CORS for frontend
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["http://localhost:3000"],  # Adjust if needed
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# @app.get("/")
-# def home():
-#     return {"message": "Welcome to the Fraud Detection API!"}
-
-# @app.post("/predict/rf/")
-# async def predict_rf(file: UploadFile = File(...)):
-#     """Processes an uploaded file and predicts fraud using the Random Forest model."""
-#     try:
-#         content = await file.read()
-#         file_ext = file.filename.split(".")[-1]
-
-#         # Read uploaded file
-#         if file_ext == "csv":
-#             df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-#         elif file_ext in ["xls", "xlsx"]:
-#             df = pd.read_excel(io.BytesIO(content))
-#         else:
-#             return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-#         df.dropna(inplace=True)
-
-#         # Save the "Class" column if it exists
-#         class_column = df["Class"].copy() if "Class" in df.columns else None
-#         if "Class" in df.columns:
-#             df.drop(columns=["Class"], inplace=True)
-
-#         # Preprocess and predict using Random Forest
-#         X_scaled = scaler.transform(df)
-#         rf_predictions = rf_model.predict(X_scaled)
-
-#         # Calculate fraud detection counts
-#         rf_fraud_count = np.sum(rf_predictions)
-
-#         return {"rf_fraud_count": int(rf_fraud_count)}
-
-#     except Exception as e:
-#         return {"error": str(e)}
-
-# @app.post("/predict/lr/")
-# async def predict_lr(file: UploadFile = File(...)):
-#     """Processes an uploaded file and predicts fraud using the Logistic Regression model."""
-#     try:
-#         content = await file.read()
-#         file_ext = file.filename.split(".")[-1]
-
-#         # Read uploaded file
-#         if file_ext == "csv":
-#             df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-#         elif file_ext in ["xls", "xlsx"]:
-#             df = pd.read_excel(io.BytesIO(content))
-#         else:
-#             return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-#         df.dropna(inplace=True)
-
-#         # Save the "Class" column if it exists
-#         class_column = df["Class"].copy() if "Class" in df.columns else None
-#         if "Class" in df.columns:
-#             df.drop(columns=["Class"], inplace=True)
-
-#         # Preprocess and predict using Logistic Regression
-#         X_scaled = scaler.transform(df)
-#         lr_predictions = lr_model.predict(X_scaled)
-
-#         # Calculate fraud detection counts
-#         lr_fraud_count = np.sum(lr_predictions)
-
-#         return {"lr_fraud_count": int(lr_fraud_count)}
-
-#     except Exception as e:
-#         return {"error": str(e)}
-
-# @app.post("/predict/dp/")
-# async def predict_dp(file: UploadFile = File(...)):
-#     """Processes an uploaded file and predicts fraud using the Deep Learning (TensorFlow) model."""
-#     try:
-#         content = await file.read()
-#         file_ext = file.filename.split(".")[-1]
-
-#         # Read uploaded file
-#         if file_ext == "csv":
-#             df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-#         elif file_ext in ["xls", "xlsx"]:
-#             df = pd.read_excel(io.BytesIO(content))
-#         else:
-#             return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-#         df.dropna(inplace=True)
-
-#         # Save the "Class" column if it exists
-#         class_column = df["Class"].copy() if "Class" in df.columns else None
-#         if "Class" in df.columns:
-#             df.drop(columns=["Class"], inplace=True)
-
-#         # Preprocess and predict using Deep Learning (TensorFlow)
-#         X_scaled = scaler.transform(df)
-#         dp_predictions = (dp_model.predict(X_scaled).flatten() >= 0.5).astype(int)
-
-#         # Calculate fraud detection counts
-#         dp_fraud_count = np.sum(dp_predictions)
-
-#         return {"dp_fraud_count": int(dp_fraud_count)}
-
-#     except Exception as e:
-#         return {"error": str(e)}
-
-
-# from fastapi import FastAPI, UploadFile, File, HTTPException
-# from fastapi.middleware.cors import CORSMiddleware
-# import numpy as np
-# import pandas as pd
-# import joblib
-# import io
-# from model.model import load_trained_model
-# from model.LogisticRegression import load_trained_model_Log
-# # from model.Tensorflow import load_trained_deep_model
-# from model.test1 import load_trained_models
-# from preprocess import preprocess_data
-
-# # Load both trained models
-# rf_model = load_trained_model()  # Random Forest model
-# lr_model = load_trained_model_Log()  # Logistic Regression model
-# dp_model = load_trained_models()  # Deep Learning model (TensorFlow)
-# scaler = joblib.load("scaler.pkl")
-
-# app = FastAPI()
-
-# # Enable CORS for frontend
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["http://localhost:3000"],  # Adjust if needed
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# @app.get("/")
-# def home():
-#     return {"message": "Welcome to the Fraud Detection API!"}
-
-# @app.post("/predict/rf/")
-# async def predict_rf(file: UploadFile = File(...)):
-#     """Processes an uploaded file and predicts fraud using the Random Forest model."""
-#     try:
-#         content = await file.read()
-#         file_ext = file.filename.split(".")[-1]
-
-#         # Read uploaded file
-#         if file_ext == "csv":
-#             df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-#         elif file_ext in ["xls", "xlsx"]:
-#             df = pd.read_excel(io.BytesIO(content))
-#         else:
-#             return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-#         df.dropna(inplace=True)
-
-#         # Save the "Class" column if it exists
-#         class_column = df["Class"].copy() if "Class" in df.columns else None
-#         if "Class" in df.columns:
-#             df.drop(columns=["Class"], inplace=True)
-
-#         # Preprocess and predict using Random Forest
-#         X_scaled = scaler.transform(df)
-#         rf_predictions = rf_model.predict(X_scaled)
-
-#         # Calculate fraud detection counts
-#         rf_fraud_count = np.sum(rf_predictions)
-
-#         return {"rf_fraud_count": int(rf_fraud_count), "rf_predictions": rf_predictions.tolist()}
-
-#     except Exception as e:
-#         return {"error": str(e)}
-
-# @app.post("/predict/lr/")
-# async def predict_lr(file: UploadFile = File(...)):
-#     """Processes an uploaded file and predicts fraud using the Logistic Regression model."""
-#     try:
-#         content = await file.read()
-#         file_ext = file.filename.split(".")[-1]
-
-#         # Read uploaded file
-#         if file_ext == "csv":
-#             df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-#         elif file_ext in ["xls", "xlsx"]:
-#             df = pd.read_excel(io.BytesIO(content))
-#         else:
-#             return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-#         df.dropna(inplace=True)
-
-#         # Save the "Class" column if it exists
-#         class_column = df["Class"].copy() if "Class" in df.columns else None
-#         if "Class" in df.columns:
-#             df.drop(columns=["Class"], inplace=True)
-
-#         # Preprocess and predict using Logistic Regression
-#         X_scaled = scaler.transform(df)
-#         lr_predictions = lr_model.predict(X_scaled)
-
-#         # Calculate fraud detection counts
-#         lr_fraud_count = np.sum(lr_predictions)
-
-#         return {"lr_fraud_count": int(lr_fraud_count), "lr_predictions": lr_predictions.tolist()}
-
-#     except Exception as e:
-#         return {"error": str(e)}
-# @app.post("/predict/dp/")
-# async def predict(file: UploadFile = File(...)):
-#     """Processes an uploaded file and predicts fraud using both Random Forest and Neural Network models."""
-#     try:
-#         content = await file.read()
-#         file_ext = file.filename.split(".")[-1]
-
-#         # Read uploaded file
-#         if file_ext == "csv":
-#             df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-#         elif file_ext in ["xls", "xlsx"]:
-#             df = pd.read_excel(io.BytesIO(content))
-#         else:
-#             return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-#         df.dropna(inplace=True)
-
-#         # Save the "Class" column if it exists
-#         class_column = df["Class"].copy() if "Class" in df.columns else None
-#         if "Class" in df.columns:
-#             df.drop(columns=["Class"], inplace=True)
-
-#         # Preprocess and predict using Random Forest and Neural Network
-#         X_scaled = scaler.transform(df)
-
-#         # Random Forest Prediction
-#         rf_predictions = rf_model.predict(X_scaled)
-#         rf_fraud_count = np.sum(rf_predictions)  # Counting number of frauds predicted by RF
-
-#         # Neural Network Prediction
-#         nn_predictions = (nn_model.predict(X_scaled) > 0.5).astype("int32")
-#         nn_fraud_count = np.sum(nn_predictions)  # Counting number of frauds predicted by NN
-
-#         return {
-#             "rf_fraud_count": int(rf_fraud_count),
-#             "rf_predictions": rf_predictions.tolist(),
-#             "nn_fraud_count": int(nn_fraud_count),
-#             "nn_predictions": nn_predictions.flatten().tolist(),
-#         }
-
-#     except Exception as e:
-#         return {"error": str(e)}
-
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+import google.generativeai as genai
+import joblib
 import numpy as np
 import pandas as pd
-import joblib
-import io
-from model.model import load_trained_model, evaluate_model
-from model.LogisticRegression import load_trained_model_Log
-from model.test1 import load_trained_models
-from log_test3 import load_logistic_model
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    recall_score,
+)
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
-import google.generativeai as genai
-import re
-import os;
-import logging
-import io
-import joblib
-import pandas as pd
-import numpy as np
-import logging
-from fastapi import FastAPI, UploadFile, File
-from sklearn.metrics import (
-    accuracy_score, recall_score, f1_score, classification_report, confusion_matrix
-)
-import tensorflow as tf
 
-GENAI_API_KEY = "YOUR_API_KEY"
-genai.configure(api_key=GENAI_API_KEY)
+# Configure logging once at startup
+logging.basicConfig(
+    filename=os.getenv("API_LOG_FILE", "server.log"),
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+# Optional legacy model helper modules (absent in clean checkouts)
+try:
+    from model.model import evaluate_model, load_trained_model
+except ImportError:
+    logger.warning("Optional module 'model.model' not found; RF/evaluate helpers disabled.")
+    load_trained_model = None
+    evaluate_model = None
+
+try:
+    from model.LogisticRegression import load_trained_model_Log
+except ImportError:
+    logger.warning("Optional module 'model.LogisticRegression' not found.")
+    load_trained_model_Log = None
+
+try:
+    from model.test1 import load_trained_models
+except ImportError:
+    logger.warning("Optional module 'model.test1' not found.")
+    load_trained_models = None
+
+try:
+    from log_test3 import load_logistic_model  # noqa: F401
+except ImportError:
+    logger.warning("Optional module 'log_test3' not found.")
+    load_logistic_model = None
+
+# Load Gemini configuration from environment rather than hardcoding secrets
+GENAI_API_KEY = os.getenv("GENAI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+if GENAI_API_KEY:
+    genai.configure(api_key=GENAI_API_KEY)
+else:
+    logger.warning("GENAI_API_KEY is not set; /detect_fraud/ will return HTTP 503.")
 
 FRAUD_KEYWORDS = [
-    "fraud", "scam", "illegal transaction", "money laundering",
-    "unauthorized", "phishing", "card fraud", "chargeback fraud",
-    "fraudulent transaction", "financial crime"
+    "fraud",
+    "scam",
+    "illegal transaction",
+    "money laundering",
+    "unauthorized",
+    "phishing",
+    "card fraud",
+    "chargeback fraud",
+    "fraudulent transaction",
+    "financial crime",
 ]
 
 
-# Load models
-lr1_model = joblib.load("logistic_model_test3.pkl")
-rf_model = load_trained_model()  # Random Forest model
-lr_model = load_trained_model_Log()  # Logistic Regression model
-nn_model = load_trained_models()  # Neural Network model (Deep Learning)
-# nn_model_1 = tf.keras.models.load_model("nn_fraud_model.pkl")
-scaler = joblib.load("scaler.pkl")
-scaler1 = joblib.load("scaler_20250316_000541.pkl")
-nn_model_1 = joblib.load("nn_fraud_model_20250316_000541.pkl")
+def _safe_joblib_load(path: str):
+    """Load a joblib artifact if present; return None with a warning otherwise."""
+    artifact = Path(path)
+    if not artifact.is_file():
+        logger.warning("Model/scaler artifact not found: %s", artifact)
+        return None
+    try:
+        return joblib.load(artifact)
+    except Exception as exc:
+        logger.error("Failed to load artifact %s: %s", artifact, exc)
+        return None
 
-app = FastAPI()
 
-# Enable CORS for frontend
+# Load available models and scalers without crashing if optional files are missing
+lr1_model = _safe_joblib_load("logistic_model_test3.pkl")
+rf_model = load_trained_model() if load_trained_model else None
+lr_model = load_trained_model_Log() if load_trained_model_Log else None
+nn_model = load_trained_models() if load_trained_models else None
+scaler = _safe_joblib_load("scaler.pkl")
+scaler1 = _safe_joblib_load("scaler_20250316_000541.pkl")
+nn_model_1 = _safe_joblib_load("nn_fraud_model_20250316_000541.pkl")
+
+app = FastAPI(title="AI-FraudProtection-Service API")
+
+# Allow configuring CORS origins via comma-separated env var
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Adjust if needed
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+async def _read_tabular_upload(file: UploadFile) -> pd.DataFrame:
+    """Parse an uploaded CSV or Excel file into a DataFrame without NaN rows."""
+    content = await file.read()
+    filename = file.filename or ""
+    file_ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["*"],  # Change "*" to ["http://localhost:3000"] if you want to restrict origins
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
+    if file_ext == "csv":
+        df = pd.read_csv(io.StringIO(content.decode("utf-8")))
+    elif file_ext in {"xls", "xlsx"}:
+        df = pd.read_excel(io.BytesIO(content))
+    else:
+        raise ValueError("Unsupported file format! Upload a CSV or Excel file.")
+
+    df.dropna(inplace=True)
+    return df
+
+
+def _require_loaded(obj, name: str):
+    """Raise HTTP 503 when a required model or scaler is unavailable."""
+    if obj is None:
+        raise HTTPException(status_code=503, detail=f"Required artifact '{name}' is not available.")
+
 
 @app.get("/")
 def home():
+    """Health/welcome endpoint."""
     return {"message": "Welcome to the Fraud Detection API!"}
 
 
-def is_fraud_related(query):
-    """Checks if the query contains fraud-related keywords."""
+def is_fraud_related(query: str) -> bool:
+    """Check whether a query contains any configured fraud-related keyword."""
     query_lower = query.lower()
-    return any(re.search(r"\b" + keyword + r"\b", query_lower) for keyword in FRAUD_KEYWORDS)
+    return any(re.search(r"\b" + re.escape(keyword) + r"\b", query_lower) for keyword in FRAUD_KEYWORDS)
+
 
 @app.post("/detect_fraud/")
 async def detect_fraud(query: str):
-    """Receives query from frontend, processes it, and returns response."""
+    """Analyze a fraud-related query with Gemini and return a plain-text response."""
     query = query.strip()
 
     if not query:
@@ -368,351 +169,224 @@ async def detect_fraud(query: str):
     if not is_fraud_related(query):
         return {"response": "Unauthorized query"}
 
+    if not GENAI_API_KEY:
+        raise HTTPException(status_code=503, detail="GENAI_API_KEY is not configured on the server.")
+
     try:
-        model = genai.GenerativeModel("gemini-1.5-pro-latest")
+        model = genai.GenerativeModel(GEMINI_MODEL)
         response = model.generate_content(query)
-        
-        # Clean response: remove newlines, asterisks, and extra spaces
         paragraph_response = re.sub(r"[\*\n]", " ", response.text).strip()
-
         return {"response": paragraph_response}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as exc:
+        logger.error("Gemini request failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
 
-        
+
 @app.post("/predict/rf/")
 async def predict_rf(file: UploadFile = File(...)):
     """Predict fraud using the Random Forest model."""
+    _require_loaded(rf_model, "rf_model")
+    _require_loaded(scaler, "scaler")
     try:
-        content = await file.read()
-        file_ext = file.filename.split(".")[-1]
+        df = await _read_tabular_upload(file)
+        if "Class" in df.columns:
+            df = df.drop(columns=["Class"])
 
-        # Read file
-        if file_ext == "csv":
-            df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-        elif file_ext in ["xls", "xlsx"]:
-            df = pd.read_excel(io.BytesIO(content))
-        else:
-            return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-        df.dropna(inplace=True)
-
-        # Ensure that 'Class' or any other target column is not in the input data
-        if 'Class' in df.columns:
-            df = df.drop(columns=['Class'])
-
-        # Preprocess and predict using Random Forest
         X_scaled = scaler.transform(df)
         rf_predictions = rf_model.predict(X_scaled)
+        return {
+            "rf_fraud_count": int(np.sum(rf_predictions)),
+            "rf_predictions": rf_predictions.tolist(),
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
 
-        # Count fraud predictions
-        rf_fraud_count = np.sum(rf_predictions)
-
-        return {"rf_fraud_count": int(rf_fraud_count), "rf_predictions": rf_predictions.tolist()}
-
-    except Exception as e:
-        return {"error": str(e)}
 
 @app.post("/predict/lr/")
 async def predict_lr(file: UploadFile = File(...)):
     """Predict fraud using the Logistic Regression model."""
+    _require_loaded(lr_model, "lr_model")
+    _require_loaded(scaler, "scaler")
     try:
-        content = await file.read()
-        df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-
-        df.dropna(inplace=True)
-        if 'Class' in df.columns:
-            df = df.drop(columns=['Class'])
+        df = await _read_tabular_upload(file)
+        if "Class" in df.columns:
+            df = df.drop(columns=["Class"])
 
         X_scaled = scaler.transform(df)
         lr_predictions = lr_model.predict(X_scaled)
-
-        lr_fraud_count = np.sum(lr_predictions)
-
-        return {"lr_fraud_count": int(lr_fraud_count), "lr_predictions": lr_predictions.tolist()}
-
-    except Exception as e:
-        return {"error": str(e)}
+        return {
+            "lr_fraud_count": int(np.sum(lr_predictions)),
+            "lr_predictions": lr_predictions.tolist(),
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
 
 
 @app.post("/predict/nn/")
 async def predict_nn(file: UploadFile = File(...)):
-    """Predict fraud using the Neural Network model (Deep Learning)."""
+    """Predict fraud using the Neural Network model."""
+    _require_loaded(scaler, "scaler")
+    _require_loaded(nn_model, "nn_model")
     try:
-        content = await file.read()
-        file_ext = file.filename.split(".")[-1]
+        df = await _read_tabular_upload(file)
+        if "Class" in df.columns:
+            df = df.drop(columns=["Class"])
 
-        # Read the uploaded file
-        if file_ext == "csv":
-            df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-        elif file_ext in ["xls", "xlsx"]:
-            df = pd.read_excel(io.BytesIO(content))
-        else:
-            return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-        # Drop any rows with missing values
-        df.dropna(inplace=True)
-
-        # Preprocess the data: Drop the 'Class' column if it's present
-        if 'Class' in df.columns:
-            df.drop(columns=['Class'], inplace=True)
-
-        # Ensure the column order matches the training data
-        # You may need to reorder columns here if necessary (e.g., column_order)
-        # Example: df = df[training_column_order]
-
-        # Scale the features using the same scaler used during training
         X_scaled = scaler.transform(df)
-
-        # Extract the model from the loaded tuple
-        nn_model = load_trained_models()[0]  # Ignore the second part of the tuple
-
-        # Neural Network Prediction
-        nn_predictions = (nn_model.predict(X_scaled) > 0.5).astype("int32")
-        nn_fraud_count = np.sum(nn_predictions)
-
-        return {"nn_fraud_count": int(nn_fraud_count), "nn_predictions": nn_predictions.flatten().tolist()}
-
-    except Exception as e:
-        return {"error": str(e)}
-
-    except Exception as e:
-        return {"error": str(e)}
+        # Support either a raw model or a (model, metadata) tuple returned by legacy helpers
+        active_nn = nn_model[0] if isinstance(nn_model, tuple) else nn_model
+        nn_predictions = (active_nn.predict(X_scaled) > 0.5).astype("int32")
+        return {
+            "nn_fraud_count": int(np.sum(nn_predictions)),
+            "nn_predictions": nn_predictions.flatten().tolist(),
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
 
 
 @app.post("/predict/log/")
-async def predict_rf(file: UploadFile = File(...)):
+async def predict_log(file: UploadFile = File(...)):
     """Predict fraud using the Logistic Regression model and return accuracy details."""
+    _require_loaded(lr1_model, "lr1_model")
+    _require_loaded(scaler, "scaler")
     try:
-        content = await file.read()
-        file_ext = file.filename.split(".")[-1]
-
-        # Read file based on format
-        if file_ext == "csv":
-            df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-        elif file_ext in ["xls", "xlsx"]:
-            df = pd.read_excel(io.BytesIO(content))
-        else:
-            return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-        df.dropna(inplace=True)
-
-        # Ensure the 'Class' column is in the dataset
-        if 'Class' not in df.columns:
+        df = await _read_tabular_upload(file)
+        if "Class" not in df.columns:
             return {"error": "The input file must contain a 'Class' column."}
 
-        # Separate features and labels
-        X_test = df.drop(columns=['Class'])
-        y_test = df['Class']
-
-        # Preprocess data
+        X_test = df.drop(columns=["Class"])
+        y_test = df["Class"]
         X_scaled = scaler.transform(X_test)
 
-        # Make predictions
         y_pred = lr1_model.predict(X_scaled)
-
-        # Calculate accuracy and fraud predictions
-        test_accuracy = np.round((y_pred == y_test).mean(), 4)
+        test_accuracy = float(np.round((y_pred == y_test).mean(), 4))
         fraud_detected_test = int(np.sum(y_pred))
         total_fraud_present_test = int(np.sum(y_test))
 
-        # Print logs for debugging
-        print(f"🔹 Test Accuracy: {test_accuracy:.4f}")
-        print(f"🔹 Fraud Predictions in Test Set: {fraud_detected_test}/{total_fraud_present_test}")
+        logger.info("Test Accuracy: %.4f", test_accuracy)
+        logger.info("Fraud Predictions in Test Set: %d/%d", fraud_detected_test, total_fraud_present_test)
 
         return {
             "test_accuracy": test_accuracy,
             "fraud_detected_test": fraud_detected_test,
-            "total_fraud_present_test": total_fraud_present_test
+            "total_fraud_present_test": total_fraud_present_test,
         }
+    except Exception as exc:
+        return {"error": f"Prediction failed: {exc}"}
 
-    except Exception as e:
-        return {"error": f"Prediction failed: {str(e)}"}
-    except Exception as e:
-        return {"error": str(e)}
 
 @app.post("/evaluate_nn/")
 async def evaluate_nn(file: UploadFile = File(...)):
-    """Evaluate the neural network model and return classification reports and confusion matrices."""
+    """Evaluate the neural network model and return classification metrics."""
+    _require_loaded(nn_model_1, "nn_model_1")
+    _require_loaded(scaler1, "scaler1")
     try:
-        content = await file.read()
-        file_ext = file.filename.split(".")[-1]
-
-        # Read file
-        if file_ext == "csv":
-            df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-        elif file_ext in ["xls", "xlsx"]:
-            df = pd.read_excel(io.BytesIO(content))
-        else:
-            return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-        df.dropna(inplace=True)
-
-        # Extract labels (Assuming 'Class' column is target)
+        df = await _read_tabular_upload(file)
         y_test = df["Class"]
         X_test = df.drop(columns=["Class"])
 
-        # Scale data
         X_scaled = scaler1.transform(X_test)
-
-        # Make predictions
         y_pred_proba = nn_model_1.predict(X_scaled).flatten()
         y_pred = (y_pred_proba >= 0.5).astype(int)
 
-        # Calculate metrics
-        accuracy = accuracy_score(y_test, y_pred)
-        recall = recall_score(y_test, y_pred)
-        f1 = f1_score(y_test, y_pred)
-        report = classification_report(y_test, y_pred, output_dict=True)
-        cm = confusion_matrix(y_test, y_pred).tolist()
-
         return {
-            "accuracy": accuracy,
-            "recall": recall,
-            "f1_score": f1,
-            "classification_report": report,
-            "confusion_matrix": cm
+            "accuracy": float(accuracy_score(y_test, y_pred)),
+            "recall": float(recall_score(y_test, y_pred)),
+            "f1_score": float(f1_score(y_test, y_pred)),
+            "classification_report": classification_report(y_test, y_pred, output_dict=True),
+            "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
         }
-
-    except Exception as e:
-        logging.error(f"❌ Error evaluating model: {e}")
-        return {"error": str(e)}
-
-# Configure logging
-logging.basicConfig(
-    filename="server.log",
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-)
-
+    except Exception as exc:
+        logger.error("Error evaluating neural network model: %s", exc)
+        return {"error": str(exc)}
 
 
 @app.post("/evaluate/")
 async def evaluate(file: UploadFile = File(...)):
-    """Evaluate models and return classification reports and confusion matrices."""
+    """Evaluate configured models and return classification reports."""
+    _require_loaded(evaluate_model, "evaluate_model")
+    _require_loaded(scaler, "scaler")
     try:
-        content = await file.read()
-        file_ext = file.filename.split(".")[-1]
-
-        # Read file
-        if file_ext == "csv":
-            df = pd.read_csv(io.StringIO(content.decode("utf-8")))
-        elif file_ext in ["xls", "xlsx"]:
-            df = pd.read_excel(io.BytesIO(content))
-        else:
-            return {"error": "Unsupported file format! Upload a CSV or Excel file."}
-
-        df.dropna(inplace=True)
-
-        # Extract labels (Assuming 'Class' column is target)
+        df = await _read_tabular_upload(file)
         y_test = df["Class"]
         X_test = df.drop(columns=["Class"])
 
-        # Scale data
         X_scaled = scaler.transform(X_test)
+        return evaluate_model(X_scaled, y_test)
+    except Exception as exc:
+        return {"error": str(exc)}
 
-        # Get evaluation results
-        results = evaluate_model(X_scaled, y_test)
-        return results
-
-    except Exception as e:
-        return {"error": str(e)}
-
-logging.basicConfig(
-    filename="server.log",  # Save logs to file
-    level=logging.INFO,     # Set logging level to INFO
-    format="%(asctime)s - %(levelname)s - %(message)s",
-)
 
 @app.post("/train_model/")
 async def train_model(file: UploadFile = File(...)):
-    """Receives a CSV file, trains a model, and returns accuracy results."""
-    
+    """Receive a CSV file, train a balanced Logistic Regression model, and save artifacts."""
+    temp_path = None
     try:
-        logging.info(f"📂 Received file: {file.filename}")
+        logger.info("Received file: %s", file.filename)
 
-        # ✅ Save uploaded file temporarily
-        file_location = f"temp_{file.filename}"
-        with open(file_location, "wb") as buffer:
-            buffer.write(file.file.read())
+        # Write upload to an OS-managed temp file to prevent path traversal via file.filename
+        content = await file.read()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as tmp_file:
+            tmp_file.write(content)
+            temp_path = tmp_file.name
 
-        logging.info(f"✅ File saved at: {file_location}")
+        credit_card_data = pd.read_csv(temp_path)
 
-        # ✅ Load dataset
-        credit_card_data = pd.read_csv(file_location)
-
-        # ✅ Remove temporary file after loading
-        os.remove(file_location)
-
-        logging.info("✅ File loaded successfully. Checking columns...")
-
-        # ✅ Ensure the file contains 'Class' column
         if "Class" not in credit_card_data.columns:
-            logging.error("❌ Missing 'Class' column in CSV file.")
+            logger.error("Missing 'Class' column in CSV file.")
             raise HTTPException(status_code=400, detail="CSV must contain a 'Class' column.")
 
-        # ✅ Separate fraud (1) and legitimate (0) transactions
         legit = credit_card_data[credit_card_data.Class == 0]
         fraud = credit_card_data[credit_card_data.Class == 1]
+        logger.info("Legit Transactions: %d, Fraud Transactions: %d", len(legit), len(fraud))
 
-        logging.info(f"🔹 Legit Transactions: {len(legit)}, Fraud Transactions: {len(fraud)}")
-
-        # ✅ Ensure enough legitimate transactions for balancing
         if len(legit) < len(fraud):
-            logging.error("❌ Not enough legitimate transactions to balance dataset.")
-            raise HTTPException(status_code=400, detail="Not enough legitimate transactions to balance the dataset.")
+            raise HTTPException(
+                status_code=400,
+                detail="Not enough legitimate transactions to balance the dataset.",
+            )
 
-        # ✅ Balance the dataset
         legit_sample = legit.sample(n=len(fraud), random_state=42)
         new_df = pd.concat([legit_sample, fraud], axis=0).sample(frac=1, random_state=42)
 
-        # ✅ Split features and target
-        X = new_df.drop(columns='Class', axis=1)
-        Y = new_df['Class']
+        X = new_df.drop(columns="Class", axis=1)
+        Y = new_df["Class"]
 
-        # ✅ Standardize features
-        scaler = StandardScaler()
-        X_scaled = scaler.fit_transform(X)
+        local_scaler = StandardScaler()
+        X_scaled = local_scaler.fit_transform(X)
+        joblib.dump(local_scaler, "scaler.pkl")
 
-        # ✅ Save the scaler for later use
-        joblib.dump(scaler, "scaler.pkl")
+        X_train, X_test, Y_train, Y_test = train_test_split(
+            X_scaled, Y, test_size=0.2, stratify=Y, random_state=2
+        )
 
-        # ✅ Split into training & testing sets
-        X_train, X_test, Y_train, Y_test = train_test_split(X_scaled, Y, test_size=0.2, stratify=Y, random_state=2)
-
-        logging.info("🚀 Training Logistic Regression model...")
-
-        # ✅ Train Logistic Regression model
+        logger.info("Training Logistic Regression model...")
         model = LogisticRegression(max_iter=500)
         model.fit(X_train, Y_train)
-
-        # ✅ Save the trained model
         joblib.dump(model, "logistic_model.pkl")
 
-        logging.info("✅ Model trained and saved successfully.")
-
-        # ✅ Evaluate the model
         train_predictions = model.predict(X_train)
         test_predictions = model.predict(X_test)
+        train_accuracy = float(accuracy_score(Y_train, train_predictions))
+        test_accuracy = float(accuracy_score(Y_test, test_predictions))
+        fraud_detected_test = int(np.sum(test_predictions))
+        total_fraud_present_test = int(np.sum(Y_test))
 
-        train_accuracy = accuracy_score(Y_train, train_predictions)
-        test_accuracy = accuracy_score(Y_test, test_predictions)
+        logger.info("Train Accuracy: %.4f, Test Accuracy: %.4f", train_accuracy, test_accuracy)
+        logger.info("Fraud Detected in Test Set: %d/%d", fraud_detected_test, total_fraud_present_test)
 
-        # ✅ Count fraud predictions
-        fraud_detected_test = sum(test_predictions)
-        total_fraud_present_test = sum(Y_test)
-
-        logging.info(f"📊 Train Accuracy: {train_accuracy:.4f}, Test Accuracy: {test_accuracy:.4f}")
-        logging.info(f"🕵️ Fraud Detected in Test Set: {fraud_detected_test}/{total_fraud_present_test}")
-
-        # ✅ Return results to frontend
         return {
             "train_accuracy": round(train_accuracy, 4),
             "test_accuracy": round(test_accuracy, 4),
             "fraud_detected_test": fraud_detected_test,
-            "total_fraud_present_test": total_fraud_present_test
+            "total_fraud_present_test": total_fraud_present_test,
         }
-
-    except Exception as e:
-        logging.error(f"❌ Error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Training failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Internal Server Error: {exc}")
+    finally:
+        # Always remove temporary upload file, even if validation or training fails
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
