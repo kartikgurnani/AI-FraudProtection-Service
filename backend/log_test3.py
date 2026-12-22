@@ -1,7 +1,7 @@
-import os
 import joblib
 import logging
 import pandas as pd
+import sys
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
@@ -19,9 +19,6 @@ def train_logistic_model(file_path):
     try:
         logging.info("✅ Loading dataset...")
         data = pd.read_csv(file_path)
-
-        # Remove temporary file after loading
-        os.remove(file_path)
 
         logging.info("✅ File loaded successfully. Checking columns...")
 
@@ -89,5 +86,5 @@ def load_logistic_model():
         return None
 
 if __name__ == "__main__":
-    file_path = input("📂 Enter file path (CSV): ")
+    file_path = sys.argv[1] if len(sys.argv) > 1 else input("📂 Enter file path (CSV): ")
     train_logistic_model(file_path)
