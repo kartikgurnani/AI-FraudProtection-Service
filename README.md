@@ -1,9 +1,9 @@
 🛡️ Fraud Shield – AI-Powered Fraud Detection System
 
 Fraud Shield is an end-to-end AI-driven fraud detection system designed to identify and prevent fraudulent financial transactions in both batch and real-time environments.
-The project combines Machine Learning, Deep Learning, and Real-Time Streaming to deliver a scalable, high-performance fraud detection pipeline.
+The project combines machine learning, deep learning, and real-time streaming for fraud detection.
 
-This repository includes baseline ML models, advanced ensemble & deep learning models, and a real-time fraud monitoring system powered by Apache Kafka, along with a frontend dashboard and AI-powered chatbot integration.
+This repository includes notebooks, trained model artifacts, Python batch utilities, and Apache Kafka producer/consumer scripts. A React dashboard and chatbot are not present in the current repository.
 
 🚀 Project Highlights
 
@@ -25,25 +25,26 @@ Feature importance & hyperparameter tuning
 
 Cross-validation & ROC-AUC analysis
 
-🤖 AI Chatbot Integration
+📦 Kafka Event Processing
 
-Gemini AI-powered chatbot for fraud insights & user assistance
-
-📊 Interactive Visualization
-
-React.js dashboard displaying confusion matrices, metrics & reports
+Producer and consumer scripts for build metadata, model deployments,
+fraud-model versions, and dead-letter queue inspection
 
 📈 Trained on 70,000+ Transactions
 
 Optimized for precision, recall, F1-score & ROC-AUC
 
 📂 Project Structure
-AI-Fraud-Detection/
-│── notebooks/        # Jupyter notebooks (EDA & model training)
-│── client/           # React frontend dashboard
-│── server/           # Backend (FastAPI/Flask) with ML/DL models
-│── kafka/            # Kafka producer & consumer scripts
-│── requirements.txt  # Python dependencies
+AI-FraudProtection-Service/
+├── backend/          # Training, preprocessing, and batch detection scripts
+├── notebooks/        # Jupyter notebooks for EDA and model experiments
+├── models/           # Saved anomaly detection model artifacts
+├── Kafka/            # Kafka producers and consumers
+├── docker/           # Kafka Docker Compose configuration
+├── k8s/              # Example Kubernetes manifests
+├── dashboard/        # Dashboard/build utility
+├── cicd/             # CI/CD workflow example
+└── build_info.json   # Example build metadata
 
 📘 Notebooks Overview
 📓 Notebook 1: Credit Card Fraud Detection (Logistic Regression)
@@ -97,61 +98,61 @@ Scikit-learn, Imbalanced-learn
 
 TensorFlow, Keras
 
-FastAPI / Flask
-
 Real-Time Streaming
 
 Apache Kafka (Producer–Consumer model)
 
-Frontend
-
-React.js
-
-JavaScript / TypeScript
-
 AI & Tools
-
-Gemini AI (Chatbot)
 
 Matplotlib, Seaborn
 
 ⚙️ Installation & Setup
 Prerequisites
 
-Python 3.8+
-
-Apache Kafka
-
-Node.js & npm
-
-Jupyter Notebook
+- Python 3.8+
+- Docker with the Compose plugin (recommended for Kafka)
+- Jupyter Notebook
 
 1️⃣ Clone the Repository
-git clone https://github.com/Prince200510/AI-Fraud-Detection.git
-cd AI-Fraud-Detection
+git clone https://github.com/kartikgurnani/AI-FraudProtection-Service.git
+cd AI-FraudProtection-Service
 
 2️⃣ Install Python Dependencies
-pip install -r requirements.txt
+python3 -m pip install pandas numpy scikit-learn joblib imbalanced-learn kafka-python
 
 3️⃣ Start Apache Kafka
-# Start Zookeeper
-bin/zookeeper-server-start.sh config/zookeeper.properties
+docker compose -f docker/docker-compose-kafka.yml up -d
 
-# Start Kafka Broker
-bin/kafka-server-start.sh config/server.properties
+4️⃣ Train a Logistic Regression Model
+cd backend
+python log_test3.py <path-to-credit-card-csv>
 
-4️⃣ Run Backend Server
-cd server
-python app.py
+The CSV must contain a `Class` column. `log_test3.py` trains a balanced
+logistic-regression model and writes `scaler.pkl` and
+`logistic_model_test3.pkl` in the current directory.
 
-5️⃣ Run Kafka Producer & Consumer
-python producer.py   # Sends transactions
-python consumer.py   # Detects fraud in real-time
+5️⃣ Run Kafka Producers and Consumers
+From the repository root:
 
-6️⃣ Run Frontend Dashboard
-cd client
-npm install
-npm start
+```bash
+# Send build metadata
+python Kafka/build_metadata_producer.py
+
+# Consume build metadata
+python Kafka/consumer.py
+
+# Send model deployment events
+python Kafka/model_deployment_producer.py
+
+# Consume fraud model version events
+python Kafka/fraud_model_consumer.py
+
+# Inspect dead-letter queue events
+python Kafka/dlq_consumer.py
+```
+
+Set `KAFKA_BROKER` to override the default `localhost:9092` broker. The shared
+topic names are defined in `Kafka/schemas/kafka_config.py`.
 
 📊 Model Evaluation Metrics
 
@@ -166,6 +167,10 @@ F1-Score
 ROC-AUC
 
 Confusion Matrix
+
+## Documentation
+
+See [CHANGELOG.md](CHANGELOG.md) for release and documentation updates.
 
 🤝 Contributing
 
@@ -187,4 +192,5 @@ LinkedIn:
 
 ⭐ Acknowledgments
 
-Special thanks to TensorFlow, Apache Kafka, Scikit-learn, OpenAI, and Gemini AI for providing the tools that made this project possible.
+Special thanks to TensorFlow, Apache Kafka, and Scikit-learn for providing the
+tools that made this project possible.
