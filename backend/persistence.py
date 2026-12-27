@@ -84,7 +84,7 @@ def _cloudsql_resources():
 
 
 @lru_cache(maxsize=4)
-def _ensure_sql_schema(engine) -> None:
+def _sql_table(engine):
     from sqlalchemy import JSON, Column, Integer, MetaData, String, Table
 
     metadata = MetaData()
@@ -97,6 +97,7 @@ def _ensure_sql_schema(engine) -> None:
         Column("metadata", JSON, nullable=False),
     )
     metadata.create_all(engine, tables=[table], checkfirst=True)
+    return table
 
 
 @lru_cache(maxsize=1)
@@ -116,20 +117,11 @@ def _mongo_client():
 
 
 def _save_sql(engine, document: Mapping[str, Any]) -> None:
-    from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, insert
+    from sqlalchemy import insert
 
-    metadata = MetaData()
-    table = Table(
-        "fraud_risk_assessments", metadata,
-        Column("id", Integer, primary_key=True, autoincrement=True),
-        Column("created_at", String(40), nullable=False),
-        Column("assessment", JSON, nullable=False),
-        Column("metadata", JSON, nullable=False),
-    )
-    _ensure_sql_schema(engine)
+    table = _sql_table(engine)
     with engine.begin() as connection:
         connection.execute(insert(table).values(**document))
-
 
 def save_assessment(
     assessment: Mapping[str, Any], metadata: Mapping[str, Any] | None = None
