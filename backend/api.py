@@ -521,11 +521,6 @@ async def train_model(file: UploadFile = File(...)):
             )
         logger.info("Legit Transactions: %d, Fraud Transactions: %d", len(legit), len(fraud))
 
-        if len(legit) < len(fraud):
-            raise HTTPException(
-                status_code=400,
-                detail="Not enough legitimate transactions to balance the dataset.",
-            )
 
         legit_sample = legit.sample(n=len(fraud), random_state=42)
         new_df = pd.concat([legit_sample, fraud], axis=0).sample(frac=1, random_state=42)
