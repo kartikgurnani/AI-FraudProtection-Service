@@ -32,6 +32,11 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
 try:
+    from persistence import get_storage_backend, save_assessment
+except ImportError:
+    from backend.persistence import get_storage_backend, save_assessment
+
+try:
     from risk_scoring import assess_transaction_risk
 except ImportError:
     from backend.risk_scoring import assess_transaction_risk
@@ -215,6 +220,7 @@ def health():
         "loaded_artifacts": loaded_count,
         "total_artifacts": len(artifacts),
         "gemini_configured": bool(GENAI_API_KEY),
+        "persistence_backend": get_storage_backend(),
     }
 
 
@@ -264,6 +270,11 @@ def predict_transaction(payload: TransactionScoreRequest):
         result = assessment.to_dict()
         result["model_used"] = payload.model
         result["prediction"] = int(assessment.is_fraud)
+        try:
+            save_assessment(result, {"model_used": payload.model})
+        except Exception as exc:
+            # Persistence is optional: do not make the scoring API unavailable.
+            logger.warning("Could not persist fraud assessment: %s", exc)
         return result
     except ValueError as exc:
         raise HTTPException(
