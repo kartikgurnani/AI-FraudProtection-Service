@@ -1,0 +1,101 @@
+name: Qualys Container Security
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Fully qualified image reference to scan (for example, ghcr.io/org/service:tag)
+        required: true
+        type: string
+      evaluate_policy:
+        description: Evaluate the Qualys Container Security policy (requires a matching policy)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  qscanner:
+    name: Qualys QScanner image assessment
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Validate configuration
+        env:
+          QUALYS_POD: ${{ vars.QUALYS_POD }}
+          QUALYS_CLIENT_ID: ${{ vars.QUALYS_CLIENT_ID }}
+          QUALYS_CLIENT_SECRET: ${{ secrets.QUALYS_CLIENT_SECRET }}
+          QSCANNER_DOWNLOAD_URL: ${{ vars.QSCANNER_DOWNLOAD_URL }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          for name in QUALYS_POD QUALYS_CLIENT_ID QUALYS_CLIENT_SECRET QSCANNER_DOWNLOAD_URL IMAGE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing Qualys Container Security configuration: $name"
+              exit 1
+            fi
+          done
+          case "$QSCANNER_DOWNLOAD_URL" in
+            https://*) ;;
+            *) echo "::error::QSCANNER_DOWNLOAD_URL must use HTTPS"; exit 1 ;;
+          esac
+
+      - name: Pull image
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: docker pull "$IMAGE"
+
+      - name: Download QScanner
+        env:
+          QSCANNER_DOWNLOAD_URL: ${{ vars.QSCANNER_DOWNLOAD_URL }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location "$QSCANNER_DOWNLOAD_URL" -o download_qscanner.sh
+          chmod 700 download_qscanner.sh
+          ./download_qscanner.sh
+          QSCANNER_BIN="$(find . -type f -name qscanner -perm -u+x -print -quit)"
+          if [ -z "$QSCANNER_BIN" ]; then
+            echo "::error::QScanner binary was not found after running the official download script"
+            exit 1
+          fi
+          echo "QSCANNER_BIN=$GITHUB_WORKSPACE/$QSCANNER_BIN" >> "$GITHUB_ENV"
+
+      - name: Scan image and generate SARIF
+        env:
+          QUALYS_POD: ${{ vars.QUALYS_POD }}
+          QUALYS_CLIENT_ID: ${{ vars.QUALYS_CLIENT_ID }}
+          QUALYS_CLIENT_SECRET: ${{ secrets.QUALYS_CLIENT_SECRET }}
+          IMAGE: ${{ inputs.image }}
+          EVALUATE_POLICY: ${{ inputs.evaluate_policy }}
+        run: |
+          set -euo pipefail
+          mkdir -p qscanner-results
+          if [ "$EVALUATE_POLICY" = "true" ]; then
+            "$QSCANNER_BIN" --pod "$QUALYS_POD" --client-id "$QUALYS_CLIENT_ID" --client-secret "$QUALYS_CLIENT_SECRET" image "$IMAGE" --mode evaluate-policy --report-format sarif --output-dir qscanner-results
+          else
+            "$QSCANNER_BIN" --pod "$QUALYS_POD" --client-id "$QUALYS_CLIENT_ID" --client-secret "$QUALYS_CLIENT_SECRET" image "$IMAGE" --mode get-report --report-format sarif --output-dir qscanner-results
+          fi
+          REPORT="$(find qscanner-results -type f -name '*.sarif' -print -quit)"
+          if [ -z "$REPORT" ]; then
+            echo "::error::QScanner completed without producing a SARIF report"
+            exit 1
+          fi
+          echo "QSCANNER_SARIF=$REPORT" >> "$GITHUB_ENV"
+
+      - name: Upload findings to GitHub code scanning
+        if: always() && env.QSCANNER_SARIF != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ env.QSCANNER_SARIF }}
+
+      - name: Retain Qualys scan output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualys-qscanner-results
+          path: qscanner-results/
+          if-no-files-found: ignore
+          retention-days: 14
