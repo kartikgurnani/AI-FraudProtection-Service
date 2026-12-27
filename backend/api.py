@@ -9,7 +9,6 @@ import io
 import logging
 import os
 import re
-import tempfile
 from pathlib import Path
 from typing import Dict, Literal
 
@@ -33,8 +32,10 @@ from sklearn.preprocessing import StandardScaler
 
 try:
     from persistence import get_storage_backend, save_assessment
+    from upload_limits import UploadTooLargeError, read_limited_upload
 except ImportError:
     from backend.persistence import get_storage_backend, save_assessment
+    from backend.upload_limits import UploadTooLargeError, read_limited_upload
 
 try:
     from risk_scoring import assess_transaction_risk
@@ -138,7 +139,12 @@ app.add_middleware(
 
 async def _read_tabular_upload(file: UploadFile) -> pd.DataFrame:
     """Parse an uploaded CSV or Excel file into a DataFrame without NaN rows."""
-    content = await file.read()
+    try:
+        content = await read_limited_upload(file)
+    except UploadTooLargeError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     filename = file.filename or ""
     file_ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
@@ -281,8 +287,8 @@ def predict_transaction(payload: TransactionScoreRequest):
             status_code=400, detail=f"Invalid feature payload: {exc}"
         ) from exc
     except Exception as exc:
-        logger.error("Single-transaction scoring failed: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Scoring failed: {exc}") from exc
+        logger.exception("Single-transaction scoring failed")
+        raise HTTPException(status_code=500, detail="Transaction scoring failed.") from exc
 
 
 def is_fraud_related(query: str) -> bool:
@@ -308,11 +314,16 @@ async def detect_fraud(query: str):
     try:
         model = genai.GenerativeModel(GEMINI_MODEL)
         response = model.generate_content(query)
-        paragraph_response = re.sub(r"[\*\n]", " ", response.text).strip()
+        response_text = getattr(response, "text", None)
+        if not response_text:
+            raise HTTPException(status_code=502, detail="Fraud analysis provider returned an empty response.")
+        paragraph_response = re.sub(r"[\*\n]", " ", response_text).strip()
         return {"response": paragraph_response}
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.error("Gemini request failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        logger.exception("Gemini request failed")
+        raise HTTPException(status_code=502, detail="Fraud analysis provider is temporarily unavailable.") from exc
 
 
 @app.post("/predict/rf/")
@@ -331,8 +342,13 @@ async def predict_rf(file: UploadFile = File(...)):
             "rf_fraud_count": int(np.sum(rf_predictions)),
             "rf_predictions": rf_predictions.tolist(),
         }
+    except HTTPException:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid upload or data: {exc}") from exc
     except Exception as exc:
-        return {"error": str(exc)}
+        logger.exception("predict_rf failed")
+        raise HTTPException(status_code=500, detail="predict rf failed.") from exc
 
 
 @app.post("/predict/lr/")
@@ -351,8 +367,13 @@ async def predict_lr(file: UploadFile = File(...)):
             "lr_fraud_count": int(np.sum(lr_predictions)),
             "lr_predictions": lr_predictions.tolist(),
         }
+    except HTTPException:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid upload or data: {exc}") from exc
     except Exception as exc:
-        return {"error": str(exc)}
+        logger.exception("predict_lr failed")
+        raise HTTPException(status_code=500, detail="predict lr failed.") from exc
 
 
 @app.post("/predict/nn/")
@@ -373,8 +394,13 @@ async def predict_nn(file: UploadFile = File(...)):
             "nn_fraud_count": int(np.sum(nn_predictions)),
             "nn_predictions": nn_predictions.flatten().tolist(),
         }
+    except HTTPException:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid upload or data: {exc}") from exc
     except Exception as exc:
-        return {"error": str(exc)}
+        logger.exception("predict_nn failed")
+        raise HTTPException(status_code=500, detail="predict nn failed.") from exc
 
 
 @app.post("/predict/log/")
@@ -404,8 +430,13 @@ async def predict_log(file: UploadFile = File(...)):
             "fraud_detected_test": fraud_detected_test,
             "total_fraud_present_test": total_fraud_present_test,
         }
+    except HTTPException:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid upload or data: {exc}") from exc
     except Exception as exc:
-        return {"error": f"Prediction failed: {exc}"}
+        logger.exception("predict_log failed")
+        raise HTTPException(status_code=500, detail="predict log failed.") from exc
 
 
 @app.post("/evaluate_nn/")
@@ -429,9 +460,13 @@ async def evaluate_nn(file: UploadFile = File(...)):
             "classification_report": classification_report(y_test, y_pred, output_dict=True),
             "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
         }
+    except HTTPException:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid upload or data: {exc}") from exc
     except Exception as exc:
-        logger.error("Error evaluating neural network model: %s", exc)
-        return {"error": str(exc)}
+        logger.exception("evaluate_nn failed")
+        raise HTTPException(status_code=500, detail="evaluate nn failed.") from exc
 
 
 @app.post("/evaluate/")
@@ -446,38 +481,46 @@ async def evaluate(file: UploadFile = File(...)):
 
         X_scaled = scaler.transform(X_test)
         return evaluate_model(X_scaled, y_test)
+    except HTTPException:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid upload or data: {exc}") from exc
     except Exception as exc:
-        return {"error": str(exc)}
+        logger.exception("evaluate failed")
+        raise HTTPException(status_code=500, detail="evaluate failed.") from exc
 
 
 @app.post("/train_model/")
 async def train_model(file: UploadFile = File(...)):
     """Receive a CSV file, train a balanced Logistic Regression model, and save artifacts."""
-    temp_path = None
     try:
-        logger.info("Received file: %s", file.filename)
+        logger.info("Received training upload: %s", file.filename)
 
-        # Write upload to an OS-managed temp file to prevent path traversal via file.filename
-        content = await file.read()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as tmp_file:
-            tmp_file.write(content)
-            temp_path = tmp_file.name
-
-        credit_card_data = pd.read_csv(temp_path)
+        # Bound memory use and parse directly; never trust the client filename as a path.
+        try:
+            content = await read_limited_upload(file)
+        except UploadTooLargeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        credit_card_data = pd.read_csv(io.BytesIO(content))
 
         if "Class" not in credit_card_data.columns:
             logger.error("Missing 'Class' column in CSV file.")
             raise HTTPException(status_code=400, detail="CSV must contain a 'Class' column.")
 
+        if not credit_card_data["Class"].isin([0, 1]).all():
+            raise HTTPException(status_code=400, detail="'Class' must contain only 0 or 1.")
+
         legit = credit_card_data[credit_card_data.Class == 0]
         fraud = credit_card_data[credit_card_data.Class == 1]
-        logger.info("Legit Transactions: %d, Fraud Transactions: %d", len(legit), len(fraud))
-
-        if len(legit) < len(fraud):
+        if len(fraud) < 5 or len(legit) < len(fraud):
             raise HTTPException(
                 status_code=400,
-                detail="Not enough legitimate transactions to balance the dataset.",
+                detail="Training data needs at least five fraud samples and at least as many legitimate samples.",
             )
+        logger.info("Legit Transactions: %d, Fraud Transactions: %d", len(legit), len(fraud))
+
 
         legit_sample = legit.sample(n=len(fraud), random_state=42)
         new_df = pd.concat([legit_sample, fraud], axis=0).sample(frac=1, random_state=42)
@@ -485,17 +528,18 @@ async def train_model(file: UploadFile = File(...)):
         X = new_df.drop(columns="Class", axis=1)
         Y = new_df["Class"]
 
-        local_scaler = StandardScaler()
-        X_scaled = local_scaler.fit_transform(X)
-        joblib.dump(local_scaler, "scaler.pkl")
-
-        X_train, X_test, Y_train, Y_test = train_test_split(
-            X_scaled, Y, test_size=0.2, stratify=Y, random_state=2
+        X_train_raw, X_test_raw, Y_train, Y_test = train_test_split(
+            X, Y, test_size=0.2, stratify=Y, random_state=2
         )
+        local_scaler = StandardScaler()
+        X_train = local_scaler.fit_transform(X_train_raw)
+        X_test = local_scaler.transform(X_test_raw)
 
         logger.info("Training Logistic Regression model...")
         model = LogisticRegression(max_iter=500)
         model.fit(X_train, Y_train)
+        # Publish artifacts only after training completes successfully.
+        joblib.dump(local_scaler, "scaler.pkl")
         joblib.dump(model, "logistic_model.pkl")
 
         train_predictions = model.predict(X_train)
@@ -516,10 +560,9 @@ async def train_model(file: UploadFile = File(...)):
         }
     except HTTPException:
         raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid training data: {exc}") from exc
     except Exception as exc:
-        logger.error("Training failed: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {exc}")
-    finally:
-        # Always remove temporary upload file, even if validation or training fails
-        if temp_path and os.path.exists(temp_path):
-            os.remove(temp_path)
+        logger.exception("Training failed")
+        raise HTTPException(status_code=500, detail="Model training failed.") from exc
+

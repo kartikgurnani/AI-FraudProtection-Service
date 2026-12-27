@@ -83,8 +83,9 @@ def _cloudsql_resources():
     return engine, connector
 
 
-def _save_sql(engine, document: Mapping[str, Any]) -> None:
-    from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, insert
+@lru_cache(maxsize=4)
+def _sql_table(engine):
+    from sqlalchemy import JSON, Column, Integer, MetaData, String, Table
 
     metadata = MetaData()
     table = Table(
@@ -96,9 +97,31 @@ def _save_sql(engine, document: Mapping[str, Any]) -> None:
         Column("metadata", JSON, nullable=False),
     )
     metadata.create_all(engine, tables=[table], checkfirst=True)
+    return table
+
+
+@lru_cache(maxsize=1)
+def _mongo_client():
+    from pymongo import MongoClient
+
+    uri = os.getenv("MONGODB_URI")
+    if not uri:
+        raise RuntimeError("MONGODB_URI is required when STORAGE_BACKEND=mongodb.")
+    return MongoClient(
+        uri,
+        serverSelectionTimeoutMS=5000,
+        connectTimeoutMS=5000,
+        socketTimeoutMS=10000,
+        maxPoolSize=20,
+    )
+
+
+def _save_sql(engine, document: Mapping[str, Any]) -> None:
+    from sqlalchemy import insert
+
+    table = _sql_table(engine)
     with engine.begin() as connection:
         connection.execute(insert(table).values(**document))
-
 
 def save_assessment(
     assessment: Mapping[str, Any], metadata: Mapping[str, Any] | None = None
@@ -110,20 +133,11 @@ def save_assessment(
 
     document = _assessment_document(assessment, metadata)
     if backend == "mongodb":
-        from pymongo import MongoClient
-
-        uri = os.getenv("MONGODB_URI")
-        if not uri:
-            raise RuntimeError("MONGODB_URI is required when STORAGE_BACKEND=mongodb.")
         database = os.getenv("MONGODB_DATABASE")
         if not database:
             raise RuntimeError("MONGODB_DATABASE is required when STORAGE_BACKEND=mongodb.")
         collection = os.getenv("MONGODB_COLLECTION", "fraud_risk_assessments")
-        client = MongoClient(uri, serverSelectionTimeoutMS=5000)
-        try:
-            client[database][collection].insert_one(document)
-        finally:
-            client.close()
+        _mongo_client()[database][collection].insert_one(document)
         return True
 
     if backend == "postgres":

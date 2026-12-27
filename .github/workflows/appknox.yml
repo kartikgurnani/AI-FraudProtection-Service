@@ -27,8 +27,24 @@ permissions:
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "gradlew"
+      - "**/gradlew"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "**/AndroidManifest.xml"
+      - "**/*.apk"
+      - "**/*.ipa"
   pull_request:
     branches: [ "main" ]
+    paths:
+      - "gradlew"
+      - "**/gradlew"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "**/AndroidManifest.xml"
+      - "**/*.apk"
+      - "**/*.ipa"
 jobs:
   appknox:
     runs-on: ubuntu-latest
