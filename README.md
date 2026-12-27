@@ -258,3 +258,8 @@ or deployment environment; never commit them to source control.
 
 The API health response reports the selected persistence backend. This is a
 configuration indicator, not a database connectivity check.
+
+
+### Upload safety limit
+
+Tabular prediction, evaluation, and model-training endpoints reject uploads larger than 10 MiB by default. Set `MAX_UPLOAD_BYTES` to a positive integer (bytes) to change this limit. Oversized uploads receive HTTP 413. The limit is applied while reading the upload, before parsing it into a DataFrame.
