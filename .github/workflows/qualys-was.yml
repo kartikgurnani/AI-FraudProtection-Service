@@ -1,0 +1,72 @@
+name: Qualys WAS
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualys-was-production
+  cancel-in-progress: false
+
+jobs:
+  was-scan:
+    name: Qualys web application scan
+    if: vars.QUALYS_WAS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate Qualys configuration
+        env:
+          API_SERVER: ${{ vars.QUALYS_API_SERVER }}
+          AUTH_TYPE: ${{ vars.QUALYS_WAS_AUTH_TYPE }}
+          CLIENT_ID: ${{ vars.QUALYS_WAS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.QUALYS_WAS_CLIENT_SECRET }}
+          WEBAPP_ID: ${{ vars.QUALYS_WAS_WEBAPP_ID }}
+          SCAN_NAME: ${{ vars.QUALYS_WAS_SCAN_NAME || 'AI-FraudProtection-Service' }}
+        run: |
+          set -euo pipefail
+          for name in API_SERVER AUTH_TYPE CLIENT_ID CLIENT_SECRET WEBAPP_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing Qualys WAS configuration: $name"
+              exit 1
+            fi
+          done
+          case "$API_SERVER" in
+            https://*) ;;
+            *) echo "::error::QUALYS_API_SERVER must be an HTTPS Qualys API server URL"; exit 1 ;;
+          esac
+          if [ "$AUTH_TYPE" != "OAUTH" ]; then
+            echo "::error::This workflow is configured for OAuth. Set QUALYS_WAS_AUTH_TYPE=OAUTH."
+            exit 1
+          fi
+
+      - name: Launch Qualys WAS scan
+        uses: Qualys/github-action-qwas@v2.0.0
+        id: was
+        with:
+          API_SERVER: ${{ vars.QUALYS_API_SERVER }}
+          AUTH_TYPE: OAUTH
+          CLIENT_ID: ${{ vars.QUALYS_WAS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.QUALYS_WAS_CLIENT_SECRET }}
+          WEBAPP_ID: ${{ vars.QUALYS_WAS_WEBAPP_ID }}
+          SCAN_NAME: ${{ vars.QUALYS_WAS_SCAN_NAME || 'AI-FraudProtection-Service' }}
+          SCAN_TYPE: VULNERABILITY
+          AUTH_RECORD: useDefault
+          OPTION_PROFILE: useDefault
+          SEVERITY_CHECK: ${{ vars.QUALYS_WAS_SEVERITY_CHECK || 'false' }}
+          SEVERITY_LEVEL: ${{ vars.QUALYS_WAS_SEVERITY_LEVEL || '4' }}
+          FAIL_ON_SCAN_ERROR: "true"
+          WAIT_FOR_RESULT: "true"
+          INTERVAL: "5"
+          TIMEOUT: "350"
+          ARTIFACT_RETENTION_DAYS: "14"
+          SEND_MAIL: "false"
