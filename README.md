@@ -218,3 +218,43 @@ LinkedIn:
 
 Special thanks to TensorFlow, Apache Kafka, and Scikit-learn for providing the
 tools that made this project possible.
+
+
+## Optional fraud assessment persistence
+
+The real-time `POST /predict/transaction/` endpoint can persist assessment
+metadata to PostgreSQL, MongoDB, or PostgreSQL hosted on Google Cloud SQL.
+Persistence is disabled by default. When enabled, database write failures are
+logged and do not interrupt the scoring response. Raw transaction feature
+payloads are not stored.
+
+Install only the driver(s) for the backend you use:
+
+```bash
+# PostgreSQL and Google Cloud SQL for PostgreSQL
+python3 -m pip install "SQLAlchemy>=2.0" "pg8000>=1.30" "cloud-sql-python-connector[pg8000]>=1.12"
+
+# MongoDB
+python3 -m pip install "pymongo>=4.6"
+```
+
+Choose exactly one backend with `STORAGE_BACKEND`:
+
+- **PostgreSQL:** set `STORAGE_BACKEND=postgres` and
+  `POSTGRES_URL=postgresql+pg8000://user:password@host:5432/database`.
+- **MongoDB:** set `STORAGE_BACKEND=mongodb`, `MONGODB_URI`, and
+  `MONGODB_DATABASE`. Optionally set `MONGODB_COLLECTION`
+  (default: `fraud_risk_assessments`).
+- **Google Cloud SQL (PostgreSQL):** set `STORAGE_BACKEND=cloudsql`,
+  `CLOUD_SQL_INSTANCE=project:region:instance`, `CLOUD_SQL_DATABASE`,
+  `CLOUD_SQL_USER`, and `CLOUD_SQL_PASSWORD`. The Cloud SQL Python
+  Connector uses the `pg8000` driver. Configure Application Default
+  Credentials and grant the runtime identity the Cloud SQL Client role.
+
+For PostgreSQL and Cloud SQL, the service creates the
+`fraud_risk_assessments` table on first write. The MongoDB collection is
+created automatically on first insert. Keep credentials in a secret manager
+or deployment environment; never commit them to source control.
+
+The API health response reports the selected persistence backend. This is a
+configuration indicator, not a database connectivity check.
