@@ -1,3 +1,10 @@
+## Stability and security hardening
+
+- Bound CSV/Excel and training uploads with configurable `MAX_UPLOAD_BYTES` (10 MiB default).
+- Reuse a bounded MongoDB connection pool and cache SQL schema initialization.
+- Validate fraud-training class counts and fit preprocessing only on training data.
+- Return generic server errors instead of exposing internal exception details.
+
 # Changelog
 
 ## Unreleased
