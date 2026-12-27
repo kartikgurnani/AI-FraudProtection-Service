@@ -74,9 +74,9 @@ jobs:
           set -euo pipefail
           mkdir -p qscanner-results
           if [ "$EVALUATE_POLICY" = "true" ]; then
-            "$QSCANNER_BIN" --pod "$QUALYS_POD" --client-id "$QUALYS_CLIENT_ID" --client-secret "$QUALYS_CLIENT_SECRET" image "$IMAGE" --mode evaluate-policy --report-format sarif --output-dir qscanner-results
+            "$QSCANNER_BIN" --pod "$QUALYS_POD" image "$IMAGE" --mode evaluate-policy --report-format sarif --output-dir qscanner-results
           else
-            "$QSCANNER_BIN" --pod "$QUALYS_POD" --client-id "$QUALYS_CLIENT_ID" --client-secret "$QUALYS_CLIENT_SECRET" image "$IMAGE" --mode get-report --report-format sarif --output-dir qscanner-results
+            "$QSCANNER_BIN" --pod "$QUALYS_POD" image "$IMAGE" --mode get-report --report-format sarif --output-dir qscanner-results
           fi
           REPORT="$(find qscanner-results -type f -name '*.sarif' -print -quit)"
           if [ -z "$REPORT" ]; then
