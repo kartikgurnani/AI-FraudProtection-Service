@@ -31,6 +31,7 @@ jobs:
           CLIENT_ID: ${{ vars.QUALYS_WAS_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.QUALYS_WAS_CLIENT_SECRET }}
           WEBAPP_ID: ${{ vars.QUALYS_WAS_WEBAPP_ID }}
+          SCAN_NAME: ${{ vars.QUALYS_WAS_SCAN_NAME || 'AI-FraudProtection-Service' }}
         run: |
           set -euo pipefail
           for name in API_SERVER AUTH_TYPE CLIENT_ID CLIENT_SECRET WEBAPP_ID; do
@@ -57,7 +58,7 @@ jobs:
           CLIENT_ID: ${{ vars.QUALYS_WAS_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.QUALYS_WAS_CLIENT_SECRET }}
           WEBAPP_ID: ${{ vars.QUALYS_WAS_WEBAPP_ID }}
-          SCAN_NAME: ${{ vars.QUALYS_WAS_SCAN_NAME }}
+          SCAN_NAME: ${{ vars.QUALYS_WAS_SCAN_NAME || 'AI-FraudProtection-Service' }}
           SCAN_TYPE: VULNERABILITY
           AUTH_RECORD: useDefault
           OPTION_PROFILE: useDefault
@@ -67,6 +68,5 @@ jobs:
           WAIT_FOR_RESULT: "true"
           INTERVAL: "5"
           TIMEOUT: "350"
-          FILE_TYPE: JSON
           ARTIFACT_RETENTION_DAYS: "14"
           SEND_MAIL: "false"
