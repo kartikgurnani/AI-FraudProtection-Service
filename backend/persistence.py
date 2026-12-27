@@ -33,7 +33,9 @@ def get_storage_backend() -> str | None:
     return backend
 
 
-def _assessment_document(assessment: Mapping[str, Any], metadata: Mapping[str, Any] | None) -> dict:
+def _assessment_document(
+    assessment: Mapping[str, Any], metadata: Mapping[str, Any] | None
+) -> dict:
     """Build a privacy-conscious, JSON-serializable assessment record."""
     return {
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -82,9 +84,7 @@ def _cloudsql_resources():
 
 
 def _save_sql(engine, document: Mapping[str, Any]) -> None:
-    from sqlalchemy import JSON, Column, DateTime, Integer, MetaData, String, Table, insert
-    from sqlalchemy.engine import Engine
-    from sqlalchemy.sql import func
+    from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, insert
 
     metadata = MetaData()
     table = Table(
