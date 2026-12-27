@@ -9,7 +9,6 @@ import io
 import logging
 import os
 import re
-import tempfile
 from pathlib import Path
 from typing import Dict, Literal
 
@@ -33,8 +32,10 @@ from sklearn.preprocessing import StandardScaler
 
 try:
     from persistence import get_storage_backend, save_assessment
+    from upload_limits import UploadTooLargeError, read_limited_upload
 except ImportError:
     from backend.persistence import get_storage_backend, save_assessment
+    from backend.upload_limits import UploadTooLargeError, read_limited_upload
 
 try:
     from risk_scoring import assess_transaction_risk
@@ -138,7 +139,12 @@ app.add_middleware(
 
 async def _read_tabular_upload(file: UploadFile) -> pd.DataFrame:
     """Parse an uploaded CSV or Excel file into a DataFrame without NaN rows."""
-    content = await file.read()
+    try:
+        content = await read_limited_upload(file)
+    except UploadTooLargeError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     filename = file.filename or ""
     file_ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
@@ -453,24 +459,29 @@ async def evaluate(file: UploadFile = File(...)):
 @app.post("/train_model/")
 async def train_model(file: UploadFile = File(...)):
     """Receive a CSV file, train a balanced Logistic Regression model, and save artifacts."""
-    temp_path = None
     try:
-        logger.info("Received file: %s", file.filename)
+        logger.info("Received training upload: %s", file.filename)
 
-        # Write upload to an OS-managed temp file to prevent path traversal via file.filename
-        content = await file.read()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as tmp_file:
-            tmp_file.write(content)
-            temp_path = tmp_file.name
-
-        credit_card_data = pd.read_csv(temp_path)
+        # Bound memory use and parse directly; never trust the client filename as a path.
+        try:
+            content = await read_limited_upload(file)
+        except UploadTooLargeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        credit_card_data = pd.read_csv(io.BytesIO(content))
 
         if "Class" not in credit_card_data.columns:
             logger.error("Missing 'Class' column in CSV file.")
             raise HTTPException(status_code=400, detail="CSV must contain a 'Class' column.")
 
+        if not credit_card_data["Class"].isin([0, 1]).all():
+            raise HTTPException(status_code=400, detail="'Class' must contain only 0 or 1.")
+
         legit = credit_card_data[credit_card_data.Class == 0]
         fraud = credit_card_data[credit_card_data.Class == 1]
+        if fraud.empty or legit.empty:
+            raise HTTPException(status_code=400, detail="Training data must contain both legitimate and fraud transactions.")
         logger.info("Legit Transactions: %d, Fraud Transactions: %d", len(legit), len(fraud))
 
         if len(legit) < len(fraud):
@@ -487,7 +498,6 @@ async def train_model(file: UploadFile = File(...)):
 
         local_scaler = StandardScaler()
         X_scaled = local_scaler.fit_transform(X)
-        joblib.dump(local_scaler, "scaler.pkl")
 
         X_train, X_test, Y_train, Y_test = train_test_split(
             X_scaled, Y, test_size=0.2, stratify=Y, random_state=2
@@ -496,6 +506,8 @@ async def train_model(file: UploadFile = File(...)):
         logger.info("Training Logistic Regression model...")
         model = LogisticRegression(max_iter=500)
         model.fit(X_train, Y_train)
+        # Publish artifacts only after training completes successfully.
+        joblib.dump(local_scaler, "scaler.pkl")
         joblib.dump(model, "logistic_model.pkl")
 
         train_predictions = model.predict(X_train)
@@ -519,7 +531,4 @@ async def train_model(file: UploadFile = File(...)):
     except Exception as exc:
         logger.error("Training failed: %s", exc)
         raise HTTPException(status_code=500, detail=f"Internal Server Error: {exc}")
-    finally:
-        # Always remove temporary upload file, even if validation or training fails
-        if temp_path and os.path.exists(temp_path):
-            os.remove(temp_path)
+
