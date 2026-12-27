@@ -34,3 +34,17 @@
   `argparse` flags (`--input`, `--model`, `--scaler`, `--threshold`,
   `--output`), attached `fraud_probability`/`risk_level` columns to flagged
   results, and added clean error handling with exit codes.
+
+
+### Added — multi-database persistence
+
+- Added optional fraud assessment persistence for PostgreSQL, MongoDB, and
+  Google Cloud SQL for PostgreSQL.
+- Added lazy database initialization, connection health settings, environment
+  configuration, and privacy-conscious assessment records (no raw feature
+  payloads are stored).
+- Kept persistence disabled by default and made write failures non-blocking
+  for real-time scoring.
+- Documented backend-specific dependencies, environment variables, and
+  Cloud SQL IAM/ADC setup.
+- Added configuration and privacy regression tests.
