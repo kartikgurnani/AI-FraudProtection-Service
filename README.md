@@ -154,6 +154,30 @@ python Kafka/dlq_consumer.py
 Set `KAFKA_BROKER` to override the default `localhost:9092` broker. The shared
 topic names are defined in `Kafka/schemas/kafka_config.py`.
 
+6️⃣ Run Batch Fraud Detection CLI
+```bash
+python backend/main.py \
+  --input backend/creditcard_sample.csv \
+  --model backend/logistic_model_test3.pkl \
+  --scaler backend/scaler.pkl \
+  --threshold 0.5 \
+  --output flagged_transactions.csv
+```
+
+7️⃣ Run the FastAPI Service (New Real-Time Endpoints)
+```bash
+uvicorn backend.api:app --reload
+```
+Key endpoints:
+- `GET /health` – service liveness and artifact readiness summary
+- `GET /models/status` – availability of each loaded model and scaler artifact
+- `POST /predict/transaction/` – real-time single-transaction scoring returning fraud prediction, probability, risk tier (`low`/`medium`/`high`/`critical`), risk score (0–100), and explainable rule flags
+
+8️⃣ Run Unit Tests
+```bash
+pytest
+```
+
 📊 Model Evaluation Metrics
 
 Accuracy

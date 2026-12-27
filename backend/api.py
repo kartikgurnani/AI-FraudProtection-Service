@@ -1,7 +1,8 @@
 """FastAPI backend for AI-FraudProtection-Service.
 
-Provides fraud query classification (via Gemini), batch CSV/Excel prediction
-endpoints, model evaluation, and Logistic Regression retraining.
+Provides health and model readiness endpoints, real-time single-transaction
+risk scoring, fraud query classification (via Gemini), batch CSV/Excel
+prediction endpoints, model evaluation, and Logistic Regression retraining.
 """
 
 import io
@@ -10,6 +11,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from typing import Dict, Literal
 
 import google.generativeai as genai
 import joblib
@@ -17,6 +19,7 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -27,6 +30,11 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
+
+try:
+    from risk_scoring import assess_transaction_risk
+except ImportError:
+    from backend.risk_scoring import assess_transaction_risk
 
 # Configure logging once at startup
 logging.basicConfig(
@@ -150,6 +158,120 @@ def _require_loaded(obj, name: str):
 def home():
     """Health/welcome endpoint."""
     return {"message": "Welcome to the Fraud Detection API!"}
+
+
+class TransactionScoreRequest(BaseModel):
+    """Request body for real-time single-transaction fraud risk scoring."""
+
+    features: Dict[str, float] = Field(
+        ...,
+        description="Transaction feature mapping (e.g., Time, V1..V28, Amount).",
+    )
+    model: Literal["lr1", "lr", "rf", "nn"] = Field(
+        default="lr1",
+        description="Loaded model identifier to use for scoring.",
+    )
+    threshold: float = Field(
+        default=0.5,
+        gt=0.0,
+        le=1.0,
+        description="Probability cutoff in (0, 1] for flagging fraud.",
+    )
+
+
+def _get_artifact_status() -> Dict[str, bool]:
+    """Return boolean availability for every model and scaler artifact."""
+    return {
+        "lr1_model": lr1_model is not None,
+        "rf_model": rf_model is not None,
+        "lr_model": lr_model is not None,
+        "nn_model": nn_model is not None,
+        "nn_model_1": nn_model_1 is not None,
+        "scaler": scaler is not None,
+        "scaler1": scaler1 is not None,
+    }
+
+
+def _extract_fraud_probability(model_key: str, model_obj, X_scaled) -> float:
+    """Compute a fraud probability in [0, 1] from a scaled single-row input."""
+    if model_key == "nn":
+        raw = model_obj.predict(X_scaled)
+        prob = float(np.asarray(raw).flatten()[0])
+    elif hasattr(model_obj, "predict_proba"):
+        raw_probs = model_obj.predict_proba(X_scaled)
+        prob = float(raw_probs[0][1]) if len(raw_probs[0]) > 1 else float(raw_probs[0][0])
+    else:
+        prob = float(int(model_obj.predict(X_scaled)[0]))
+    return max(0.0, min(1.0, prob))
+
+
+@app.get("/health")
+def health():
+    """Return service liveness and artifact readiness summary."""
+    artifacts = _get_artifact_status()
+    loaded_count = sum(1 for available in artifacts.values() if available)
+    return {
+        "status": "ok",
+        "loaded_artifacts": loaded_count,
+        "total_artifacts": len(artifacts),
+        "gemini_configured": bool(GENAI_API_KEY),
+    }
+
+
+@app.get("/models/status")
+def models_status():
+    """Report which model and scaler artifacts are currently loaded."""
+    artifacts = _get_artifact_status()
+    return {
+        "artifacts": artifacts,
+        "loaded_count": sum(1 for available in artifacts.values() if available),
+        "total_count": len(artifacts),
+    }
+
+
+@app.post("/predict/transaction/")
+def predict_transaction(payload: TransactionScoreRequest):
+    """Score a single transaction in real time with probability, risk tier, and reasons."""
+    if not payload.features:
+        raise HTTPException(status_code=400, detail="Transaction 'features' cannot be empty.")
+
+    model_registry = {
+        "lr1": (lr1_model, "lr1_model"),
+        "lr": (lr_model, "lr_model"),
+        "rf": (rf_model, "rf_model"),
+        "nn": (nn_model[0] if isinstance(nn_model, tuple) else nn_model, "nn_model"),
+    }
+    selected_model, model_label = model_registry[payload.model]
+    _require_loaded(selected_model, model_label)
+    _require_loaded(scaler, "scaler")
+
+    feature_map = {k: v for k, v in payload.features.items() if k != "Class"}
+    if not feature_map:
+        raise HTTPException(
+            status_code=400,
+            detail="Transaction 'features' must include at least one input feature besides 'Class'.",
+        )
+
+    try:
+        frame = pd.DataFrame([feature_map])
+        X_scaled = scaler.transform(frame)
+        probability = _extract_fraud_probability(payload.model, selected_model, X_scaled)
+        assessment = assess_transaction_risk(
+            probability=probability,
+            transaction=feature_map,
+            threshold=payload.threshold,
+        )
+        result = assessment.to_dict()
+        result["model_used"] = payload.model
+        result["prediction"] = int(assessment.is_fraud)
+        return result
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid feature payload: {exc}"
+        ) from exc
+    except Exception as exc:
+        logger.error("Single-transaction scoring failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Scoring failed: {exc}") from exc
 
 
 def is_fraud_related(query: str) -> bool:

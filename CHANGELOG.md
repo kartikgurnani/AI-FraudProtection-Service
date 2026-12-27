@@ -16,3 +16,21 @@
 - Updated `backend/log_test3.py` to accept a CSV path as a command-line argument
   while retaining the interactive prompt fallback.
 - Prevented `backend/log_test3.py` from deleting the source CSV after training.
+
+### Added
+
+- Added `backend/risk_scoring.py` providing reusable probability/threshold
+  validation, risk-tier classification (`low`/`medium`/`high`/`critical`), and
+  explainable rule-based flags (high/negative amounts, extreme PCA magnitudes).
+- Added `GET /health`, `GET /models/status`, and real-time single-transaction
+  `POST /predict/transaction/` endpoints to `backend/api.py`.
+- Added unit tests under `tests/test_risk_scoring.py` and
+  `tests/test_main_cli.py`.
+
+### Changed
+
+- Hardened `backend/main.py` (completing Part 3 of the High Priority fixes):
+  guarded the missing legacy `model` import with default artifact lookup, added
+  `argparse` flags (`--input`, `--model`, `--scaler`, `--threshold`,
+  `--output`), attached `fraud_probability`/`risk_level` columns to flagged
+  results, and added clean error handling with exit codes.
