@@ -1,4 +1,6 @@
 """Tests for bounded API upload handling."""
+import asyncio
+
 import pytest
 
 from backend.upload_limits import (
@@ -33,16 +35,14 @@ def test_upload_limit_must_be_positive_integer(monkeypatch):
         max_upload_bytes()
 
 
-@pytest.mark.asyncio
-async def test_read_limited_upload_accepts_payload_within_limit():
+def test_read_limited_upload_accepts_payload_within_limit():
     upload = FakeUpload(b"12345")
-    assert await read_limited_upload(upload, limit=5) == b"12345"
+    assert asyncio.run(read_limited_upload(upload, limit=5)) == b"12345"
     assert upload.requested_size == 6
 
 
-@pytest.mark.asyncio
-async def test_read_limited_upload_rejects_oversized_payload():
+def test_read_limited_upload_rejects_oversized_payload():
     upload = FakeUpload(b"123456")
     with pytest.raises(UploadTooLargeError, match="exceeds"):
-        await read_limited_upload(upload, limit=5)
+        asyncio.run(read_limited_upload(upload, limit=5))
     assert upload.requested_size == 6
