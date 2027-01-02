@@ -118,7 +118,20 @@ git clone https://github.com/kartikgurnani/AI-FraudProtection-Service.git
 cd AI-FraudProtection-Service
 
 2️⃣ Install Python Dependencies
-python3 -m pip install pandas numpy scikit-learn joblib imbalanced-learn kafka-python
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+For the FastAPI service, install its dependencies (including the core ML
+dependencies):
+```bash
+python3 -m pip install -r requirements-api.txt
+```
+
+For Kafka producers and consumers, install:
+```bash
+python3 -m pip install -r requirements-kafka.txt
+```
 
 3️⃣ Start Apache Kafka
 docker compose -f docker/docker-compose-kafka.yml up -d
@@ -151,6 +164,10 @@ python Kafka/fraud_model_consumer.py
 python Kafka/dlq_consumer.py
 ```
 
+Install Kafka's Python client with:
+```bash
+python3 -m pip install -r requirements-kafka.txt
+```
 Set `KAFKA_BROKER` to override the default `localhost:9092` broker. The shared
 topic names are defined in `Kafka/schemas/kafka_config.py`.
 
@@ -166,6 +183,7 @@ python backend/main.py \
 
 7️⃣ Run the FastAPI Service (New Real-Time Endpoints)
 ```bash
+python3 -m pip install -r requirements-api.txt
 uvicorn backend.api:app --reload
 ```
 Key endpoints:
@@ -228,14 +246,17 @@ Persistence is disabled by default. When enabled, database write failures are
 logged and do not interrupt the scoring response. Raw transaction feature
 payloads are not stored.
 
-Install only the driver(s) for the backend you use:
+Install only the driver requirements for the backend you use:
 
 ```bash
-# PostgreSQL and Google Cloud SQL for PostgreSQL
-python3 -m pip install "SQLAlchemy>=2.0" "pg8000>=1.30" "cloud-sql-python-connector[pg8000]>=1.12"
+# PostgreSQL
+python3 -m pip install -r requirements-postgres.txt
+
+# Google Cloud SQL for PostgreSQL
+python3 -m pip install -r requirements-cloudsql.txt
 
 # MongoDB
-python3 -m pip install "pymongo>=4.6"
+python3 -m pip install -r requirements-mongodb.txt
 ```
 
 Choose exactly one backend with `STORAGE_BACKEND`:
