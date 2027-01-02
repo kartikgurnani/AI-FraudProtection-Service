@@ -1,6 +1,10 @@
-# Keep GitHub Actions pinned/reviewed through pull requests.
+# Keep Python dependencies and GitHub Actions updated through pull requests.
 version: 2
 updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

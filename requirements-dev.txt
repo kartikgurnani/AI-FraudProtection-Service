@@ -1,0 +1,4 @@
+-r requirements-api.txt
+-r requirements-kafka.txt
+bandit>=1.7,<2
+pytest>=7,<9
